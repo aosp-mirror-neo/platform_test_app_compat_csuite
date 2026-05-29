@@ -39,8 +39,9 @@ public class AppLaunchImgdiagTest extends AppLaunchTest {
 
     @After
     public void tearDown() throws DeviceNotAvailableException, ApkInstallerException {
+        String packagePidsStr = getDevice().executeShellCommand("pidof " + mPackageName).strip();
         String[] packagePids =
-                getDevice().executeShellCommand("pidof " + mPackageName).strip().split(" ");
+                packagePidsStr.isEmpty() ? new String[] {} : packagePidsStr.split(" ");
 
         for (String targetPid : packagePids) {
             targetPid = targetPid.strip();
