@@ -24,9 +24,6 @@ java_library_host {
     exclude_srcs: [
         "src/main/java/com/android/pixel/**/*.java",
     ],
-    java_resource_dirs: [
-        "src/main/resources",
-    ],
     libs: [
         "tradefed",
         "csuite-harness",

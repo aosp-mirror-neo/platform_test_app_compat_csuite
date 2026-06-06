@@ -39,7 +39,7 @@ public class AutoFDOProfileCollector {
     @VisibleForTesting
     static final String INJECT_CMDLINE =
             "adb -s %s shell su root simpleperf inject --output branch-list -i"
-                    + " /data/local/tmp/perf.data --exclude-perf -z --binary kernel.kallsyms -o"
+                    + " /data/local/tmp/perf.data --exclude-perf -z -o"
                     + " /data/local/tmp/perf_inject.data --log-to-android-buffer";
 
     @VisibleForTesting
