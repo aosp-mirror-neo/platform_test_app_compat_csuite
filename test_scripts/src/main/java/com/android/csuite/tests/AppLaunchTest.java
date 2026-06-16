@@ -17,14 +17,26 @@
 package com.android.csuite.tests;
 
 import com.android.csuite.core.DeviceUtils.DeviceUtilsException;
+import com.android.tradefed.config.Option;
 import com.android.tradefed.device.DeviceNotAvailableException;
 import com.android.tradefed.log.LogUtil.CLog;
+import com.android.tradefed.result.InputStreamSource;
 import com.android.tradefed.util.RunUtil;
 
+import org.json.JSONException;
 import org.junit.Assert;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 
 /** A test that verifies that a single app can be successfully launched. */
 public class AppLaunchTest extends BaseAppCompatTest {
+
+    @Option(
+            name = "enable-gemini-validation",
+            description = "Whether to run Gemini validation on app launch.")
+    protected boolean mEnableGeminiValidation = false;
 
     /** Implements the specific app launch logic. */
     @Override
@@ -42,5 +54,58 @@ public class AppLaunchTest extends BaseAppCompatTest {
 
         CLog.d("Waiting %s milliseconds for the app to launch fully.", mAppLaunchTimeoutMs);
         RunUtil.getDefault().sleep(mAppLaunchTimeoutMs);
+    }
+
+    @Override
+    protected void performPostLaunchActions() throws DeviceNotAvailableException {
+        if (!mEnableGeminiValidation) {
+            return;
+        }
+
+        CLog.d("Running Gemini validation for package: %s.", mPackageName);
+
+        File screenshotFile = null;
+        try {
+            screenshotFile = takeScreenshot();
+        } catch (IOException e) {
+            Assert.fail("Failed to take screenshot: " + e.getMessage());
+        }
+
+        if (screenshotFile == null) {
+            Assert.fail("Failed to take screenshot.");
+        }
+
+        try {
+            GeminiValidator.GeminiResult result =
+                    GeminiValidator.evaluateScreenshot(screenshotFile);
+
+            if ("ERROR".equals(result.status)) {
+                Assert.fail("Gemini detected compatibility issues: " + result.reason);
+            } else if (!"OK".equals(result.status)) {
+                Assert.fail(
+                        "Gemini evaluation returned unexpected status: "
+                                + result.status
+                                + ". Reason: "
+                                + result.reason);
+            }
+        } catch (IOException | JSONException e) {
+            Assert.fail("Gemini validation failed: " + e.getMessage());
+        } finally {
+            screenshotFile.delete();
+        }
+    }
+
+    private File takeScreenshot() throws DeviceNotAvailableException, IOException {
+        try (InputStreamSource screenSource = getDevice().getScreenshot()) {
+            if (screenSource == null) {
+                return null;
+            }
+            File tempFile = File.createTempFile("csuite_screenshot_" + mPackageName, ".png");
+            Files.copy(
+                    screenSource.createInputStream(),
+                    tempFile.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            return tempFile;
+        }
     }
 }
