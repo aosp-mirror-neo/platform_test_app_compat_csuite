@@ -38,6 +38,16 @@ public class AppLaunchTest extends BaseAppCompatTest {
             description = "Whether to run Gemini validation on app launch.")
     protected boolean mEnableGeminiValidation = false;
 
+    @Option(
+            name = "gemini-api-key",
+            description = "Gemini API key. If not set, the GEMINI_API_KEY env var is used.")
+    protected String mGeminiApiKey = null;
+
+    @Option(
+            name = "gemini-model",
+            description = "Gemini model version. If not set, the GEMINI_MODEL env var is used.")
+    protected String mGeminiModel = null;
+
     /** Implements the specific app launch logic. */
     @Override
     protected void performAppLaunch() throws DeviceNotAvailableException {
@@ -64,11 +74,12 @@ public class AppLaunchTest extends BaseAppCompatTest {
 
         CLog.d("Running Gemini validation for package: %s.", mPackageName);
 
-        File screenshotFile = null;
+        File screenshotFile;
         try {
             screenshotFile = takeScreenshot();
         } catch (IOException e) {
             Assert.fail("Failed to take screenshot: " + e.getMessage());
+            return;
         }
 
         if (screenshotFile == null) {
@@ -77,7 +88,7 @@ public class AppLaunchTest extends BaseAppCompatTest {
 
         try {
             GeminiValidator.GeminiResult result =
-                    GeminiValidator.evaluateScreenshot(screenshotFile);
+                    GeminiValidator.evaluateScreenshot(screenshotFile, mGeminiApiKey, mGeminiModel);
 
             if ("ERROR".equals(result.status)) {
                 Assert.fail("Gemini detected compatibility issues: " + result.reason);
