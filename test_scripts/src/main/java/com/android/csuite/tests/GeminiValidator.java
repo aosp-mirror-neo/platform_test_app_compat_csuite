@@ -17,18 +17,23 @@
 package com.android.csuite.tests;
 
 import com.android.tradefed.log.LogUtil.CLog;
-import com.android.tradefed.util.CommandResult;
-import com.android.tradefed.util.CommandStatus;
-import com.android.tradefed.util.RunUtil;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Base64;
+import java.util.Scanner;
 
-/** Helper class to evaluate screenshots using Gemini via Stubby. */
+/** Helper class to evaluate screenshots using Gemini API. */
 public final class GeminiValidator {
 
     public static class GeminiResult {
@@ -49,57 +54,43 @@ public final class GeminiValidator {
      * @throws IOException If file operations fail.
      * @throws JSONException If JSON parsing fails.
      */
-    public static GeminiResult evaluateScreenshot(File screenshotFile)
+    public static GeminiResult evaluateScreenshot(
+            File screenshotFile, String optionApiKey, String optionModel)
             throws IOException, JSONException {
-        File requestFile = null;
-        File responseFile = null;
-        String requestContent = constructStubbyRequest(screenshotFile);
-        requestFile = File.createTempFile("gemini_request_", ".textproto");
-        Files.write(requestFile.toPath(), requestContent.getBytes());
-
-        responseFile = File.createTempFile("gemini_response_", ".json");
-
-        try {
-            String target = "blade:google.ai.generativelanguage.v1main.generativeservice-prod";
-            String method = "google.ai.generativelanguage.v1main.GenerativeService.GenerateContent";
-
-            String[] cmd = {
-                "stubby",
-                "call",
-                "--output_json",
-                "--infile=" + requestFile.getAbsolutePath(),
-                "--outfile=" + responseFile.getAbsolutePath(),
-                target,
-                method
-            };
-
-            CLog.i("Running stubby command: " + String.join(" ", cmd));
-            CommandResult runResult = RunUtil.getDefault().runTimedCmd(60000, cmd);
-
-            if (runResult.getStatus() != CommandStatus.SUCCESS) {
-                String stderr = runResult.getStderr();
-                CLog.e("Stubby failed. Stderr: " + stderr);
-                throw new IOException("Stubby call failed: " + stderr);
-            }
-
-            String responseStr = new String(Files.readAllBytes(responseFile.toPath()));
-            CLog.d("Stubby response: " + responseStr);
-
-            return parseGeminiResponse(responseStr);
-
-        } finally {
-            if (requestFile != null) {
-                requestFile.delete();
-            }
-            if (responseFile != null) {
-                responseFile.delete();
-            }
+        String apiKey = optionApiKey;
+        if (apiKey == null || apiKey.isEmpty()) {
+            apiKey = System.getenv("GEMINI_API_KEY");
         }
+        if (apiKey == null || apiKey.isEmpty()) {
+            throw new IOException("GEMINI_API_KEY is not set via option or environment variable.");
+        }
+
+        String model = optionModel;
+        if (model == null || model.isEmpty()) {
+            model = System.getenv("GEMINI_MODEL");
+        }
+        if (model == null || model.isEmpty()) {
+            model = "gemini-3-flash-preview";
+        }
+
+        String requestJson = constructGeminiApiRequest(screenshotFile);
+        String url =
+                "https://generativelanguage.googleapis.com/v1beta/models/"
+                        + model
+                        + ":generateContent?key="
+                        + apiKey;
+
+        CLog.i("Calling Gemini API model: " + model);
+        String responseStr = sendPostRequest(url, requestJson);
+        CLog.d("Gemini response: " + responseStr);
+
+        return parseGeminiResponse(responseStr);
     }
 
-    private static String constructStubbyRequest(File screenshotFile) throws IOException {
+    private static String constructGeminiApiRequest(File screenshotFile)
+            throws IOException, JSONException {
         byte[] imageBytes = Files.readAllBytes(screenshotFile.toPath());
-        String octalBytes = toOctalString(imageBytes);
+        String base64Image = Base64.getEncoder().encodeToString(imageBytes);
 
         String prompt =
                 "Evaluate this screenshot of an app for rendering or layout issues.\n"
@@ -134,35 +125,77 @@ public final class GeminiValidator {
                     + "  \"reason\": \"detailed description of the issues, or empty if OK\"\n"
                     + "}";
 
-        String escapedPrompt = prompt.replace("\"", "\\\"");
+        JSONObject requestJson = new JSONObject();
 
-        StringBuilder sb = new StringBuilder();
-        sb.append("model: \"models/gemini-3-flash-preview\"\n");
-        sb.append("contents {\n");
-        sb.append("  role: \"USER\"\n");
-        sb.append("  parts {\n");
-        sb.append("    text: \"").append(escapedPrompt.replace("\n", "\\n")).append("\"\n");
-        sb.append("  }\n");
-        sb.append("  parts {\n");
-        sb.append("    inline_data {\n");
-        sb.append("      mime_type: \"image/png\"\n");
-        sb.append("      data: \"").append(octalBytes).append("\"\n");
-        sb.append("    }\n");
-        sb.append("  }\n");
-        sb.append("}\n");
-        sb.append("generation_config {\n");
-        sb.append("  response_mime_type: \"application/json\"\n");
-        sb.append("}\n");
+        JSONArray contentsArray = new JSONArray();
+        JSONObject contentObj = new JSONObject();
+        contentObj.put("role", "user");
 
-        return sb.toString();
+        JSONArray partsArray = new JSONArray();
+        JSONObject textPart = new JSONObject();
+        textPart.put("text", prompt);
+        partsArray.put(textPart);
+
+        JSONObject imagePart = new JSONObject();
+        JSONObject inlineData = new JSONObject();
+        inlineData.put("mime_type", "image/png");
+        inlineData.put("data", base64Image);
+        imagePart.put("inline_data", inlineData);
+        partsArray.put(imagePart);
+
+        contentObj.put("parts", partsArray);
+        contentsArray.put(contentObj);
+        requestJson.put("contents", contentsArray);
+
+        JSONObject generationConfig = new JSONObject();
+        generationConfig.put("response_mime_type", "application/json");
+        requestJson.put("generation_config", generationConfig);
+
+        return requestJson.toString();
     }
 
-    private static String toOctalString(byte[] bytes) {
-        StringBuilder sb = new StringBuilder(bytes.length * 4);
-        for (byte b : bytes) {
-            sb.append(String.format("\\%03o", b & 0xFF));
+    private static String sendPostRequest(String urlStr, String jsonBody) throws IOException {
+        URL url = new URL(urlStr);
+        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+        conn.setRequestMethod("POST");
+        conn.setRequestProperty("Content-Type", "application/json; utf-8");
+        conn.setRequestProperty("Accept", "application/json");
+        conn.setDoOutput(true);
+        conn.setConnectTimeout(30000);
+        conn.setReadTimeout(60000);
+
+        try (OutputStream os = conn.getOutputStream()) {
+            byte[] input = jsonBody.getBytes(StandardCharsets.UTF_8);
+            os.write(input, 0, input.length);
         }
-        return sb.toString();
+
+        int responseCode = conn.getResponseCode();
+        InputStream is =
+                (responseCode >= 200 && responseCode < 300)
+                        ? conn.getInputStream()
+                        : conn.getErrorStream();
+
+        if (is == null) {
+            throw new IOException(
+                    "HTTP request failed with code " + responseCode + " and no response body.");
+        }
+
+        String responseStr;
+        try (Scanner scanner = new Scanner(is, StandardCharsets.UTF_8.name())) {
+            responseStr = scanner.useDelimiter("\\A").hasNext() ? scanner.next() : "";
+        }
+
+        if (responseCode < 200 || responseCode >= 300) {
+            CLog.e(
+                    "Gemini API HTTP request failed. Code: "
+                            + responseCode
+                            + ", Response: "
+                            + responseStr);
+            throw new IOException(
+                    "Gemini API call failed with HTTP code " + responseCode + ": " + responseStr);
+        }
+
+        return responseStr;
     }
 
     private static GeminiResult parseGeminiResponse(String responseStr) throws JSONException {
