@@ -21,6 +21,7 @@ import com.android.tradefed.config.Option;
 import com.android.tradefed.device.DeviceNotAvailableException;
 import com.android.tradefed.log.LogUtil.CLog;
 import com.android.tradefed.result.InputStreamSource;
+import com.android.tradefed.util.GCSFileDownloader;
 import com.android.tradefed.util.RunUtil;
 
 import org.json.JSONException;
@@ -42,6 +43,13 @@ public class AppLaunchTest extends BaseAppCompatTest {
             name = "gemini-api-key",
             description = "Gemini API key. If not set, the GEMINI_API_KEY env var is used.")
     protected String mGeminiApiKey = null;
+
+    @Option(
+            name = "gemini-api-key-file",
+            description =
+                    "A file or GCS path (gs://...) containing the Gemini API key. If set, this"
+                            + " overrides gemini-api-key and the environment variable.")
+    protected String mGeminiApiKeyFile = null;
 
     @Option(
             name = "gemini-model",
@@ -84,11 +92,44 @@ public class AppLaunchTest extends BaseAppCompatTest {
 
         if (screenshotFile == null) {
             Assert.fail("Failed to take screenshot.");
+            return;
+        }
+
+        String effectiveApiKey = mGeminiApiKey;
+        if (mGeminiApiKeyFile != null) {
+            File keyFile = null;
+            boolean isTemp = false;
+            if (mGeminiApiKeyFile.startsWith("gs://")) {
+                try {
+                    GCSFileDownloader downloader = new GCSFileDownloader();
+                    keyFile = downloader.downloadFile(mGeminiApiKeyFile);
+                    isTemp = true;
+                } catch (Exception e) {
+                    Assert.fail("Failed to download Gemini API key from GCS: " + e.getMessage());
+                    return;
+                }
+            } else {
+                keyFile = new File(mGeminiApiKeyFile);
+            }
+
+            if (keyFile != null) {
+                try {
+                    effectiveApiKey = new String(Files.readAllBytes(keyFile.toPath())).trim();
+                } catch (IOException e) {
+                    Assert.fail("Failed to read Gemini API key from file: " + e.getMessage());
+                    return;
+                } finally {
+                    if (isTemp) {
+                        keyFile.delete();
+                    }
+                }
+            }
         }
 
         try {
             GeminiValidator.GeminiResult result =
-                    GeminiValidator.evaluateScreenshot(screenshotFile, mGeminiApiKey, mGeminiModel);
+                    GeminiValidator.evaluateScreenshot(
+                            screenshotFile, effectiveApiKey, mGeminiModel);
 
             if ("ERROR".equals(result.status)) {
                 Assert.fail("Gemini detected compatibility issues: " + result.reason);
