@@ -99,6 +99,7 @@ public class AppLaunchTest extends BaseAppCompatTest {
         if (mGeminiApiKeyFile != null) {
             File keyFile = null;
             boolean isTemp = false;
+            CLog.i("Gemini API key file path: %s", mGeminiApiKeyFile);
             if (mGeminiApiKeyFile.startsWith("gs://")) {
                 try {
                     GCSFileDownloader downloader = new GCSFileDownloader();
@@ -111,6 +112,7 @@ public class AppLaunchTest extends BaseAppCompatTest {
             } else {
                 keyFile = new File(mGeminiApiKeyFile);
             }
+            CLog.i("Resolved Gemini API key file: %s", keyFile.getAbsolutePath());
 
             if (keyFile != null) {
                 try {
@@ -127,9 +129,28 @@ public class AppLaunchTest extends BaseAppCompatTest {
         }
 
         try {
+            String maskedKey = "null";
+            if (effectiveApiKey != null) {
+                int len = effectiveApiKey.length();
+                if (len > 10) {
+                    maskedKey =
+                            effectiveApiKey.substring(0, 5)
+                                    + "...["
+                                    + len
+                                    + "]..."
+                                    + effectiveApiKey.substring(len - 5);
+                } else {
+                    maskedKey = "length: " + len;
+                }
+            }
+            CLog.i("Gemini API key: %s", maskedKey);
+
+            long startTimeMs = System.currentTimeMillis();
             GeminiValidator.GeminiResult result =
                     GeminiValidator.evaluateScreenshot(
                             screenshotFile, effectiveApiKey, mGeminiModel);
+            long endTimeMs = System.currentTimeMillis();
+            CLog.i("Gemini evaluation took %d ms", endTimeMs - startTimeMs);
 
             if ("ERROR".equals(result.status)) {
                 Assert.fail("Gemini detected compatibility issues: " + result.reason);
