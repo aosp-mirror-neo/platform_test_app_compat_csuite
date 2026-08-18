@@ -72,6 +72,7 @@ public final class AppCrawlTesterTest {
     private TestUtils mTestUtils;
     private DeviceUtils mDeviceUtils = Mockito.spy(DeviceUtils.getInstance(mDevice));
     private ApkInstaller mApkInstaller = new ApkInstaller("serial", mRunUtil, apk -> PACKAGE_NAME);
+    private PlayStoreInstaller mPlayStoreInstaller = Mockito.mock(PlayStoreInstaller.class);
 
     @Before
     public void setUp() throws Exception {
@@ -843,9 +844,34 @@ public final class AppCrawlTesterTest {
         AppCrawlTesterOptions preparer = new AppCrawlTesterOptions();
         preparer.dump(mTestInfo, mFileSystem);
         AppCrawlTester sut =
-                new AppCrawlTester(mTestUtils, () -> mRunUtil, mFileSystem, mApkInstaller)
+                new AppCrawlTester(
+                                mTestUtils,
+                                () -> mRunUtil,
+                                mFileSystem,
+                                mApkInstaller,
+                                mPlayStoreInstaller)
                         .setSubjectPackageName(PACKAGE_NAME);
         return sut;
+    }
+
+    @Test
+    public void runSetup_installViaPlayEnabled_installsViaPlayStore() throws Exception {
+        AppCrawlTester sut = createPreparedTestSubject().setInstallViaPlay(true);
+
+        sut.runSetup();
+
+        Mockito.verify(mPlayStoreInstaller).install(Mockito.eq(PACKAGE_NAME), Mockito.anyInt());
+    }
+
+    @Test
+    public void runSetup_playStoreInstallPackageSpecified_installsViaPlayStore() throws Exception {
+        AppCrawlTester sut =
+                createPreparedTestSubject()
+                        .setPlayStoreInstallPackages(Arrays.asList(PACKAGE_NAME));
+
+        sut.runSetup();
+
+        Mockito.verify(mPlayStoreInstaller).install(Mockito.eq(PACKAGE_NAME), Mockito.anyInt());
     }
 
     private TestUtils createTestUtils() throws DeviceNotAvailableException {

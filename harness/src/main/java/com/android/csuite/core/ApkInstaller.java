@@ -147,6 +147,17 @@ public final class ApkInstaller {
     }
 
     /**
+     * Adds a package name to the list of installed packages to be uninstalled during teardown.
+     *
+     * @param packageName The package name to record.
+     */
+    public void addInstalledPackage(String packageName) {
+        if (packageName != null && !packageName.isEmpty()) {
+            mInstalledPackages.add(packageName);
+        }
+    }
+
+    /**
      * Attempts to uninstall all the installed packages.
      *
      * <p>When failed to uninstall one of the installed packages, this method will still attempt to
@@ -240,7 +251,7 @@ public final class ApkInstaller {
          *
          * @param message A error message describing the cause of the error.
          */
-        private ApkInstallerException(String message) {
+        public ApkInstallerException(String message) {
             super(message);
         }
 
@@ -252,7 +263,7 @@ public final class ApkInstaller {
          * @param cause A {@link Throwable} capturing the original cause of the {@link
          *     ApkInstallerException}.
          */
-        private ApkInstallerException(String message, Throwable cause) {
+        public ApkInstallerException(String message, Throwable cause) {
             super(message, cause);
         }
 
@@ -262,7 +273,7 @@ public final class ApkInstaller {
          * @param cause A {@link Throwable} capturing the original cause of the {@link
          *     ApkInstallerException}.
          */
-        private ApkInstallerException(Throwable cause) {
+        public ApkInstallerException(Throwable cause) {
             super(cause);
         }
     }

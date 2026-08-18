@@ -19,6 +19,7 @@ package com.android.csuite.core;
 import com.android.csuite.core.ApkInstaller.ApkInstallerException;
 import com.android.csuite.core.DeviceUtils.DeviceTimestamp;
 import com.android.csuite.core.DropboxEntryCrashDetector.DropboxEntry;
+import com.android.csuite.core.PlayStoreInstaller.PlayStoreInstallerException;
 import com.android.csuite.core.TestUtils.RoboscriptSignal;
 import com.android.csuite.core.TestUtils.TestUtilsException;
 import com.android.tradefed.device.DeviceNotAvailableException;
@@ -68,6 +69,7 @@ public final class AppCrawlTester {
     private boolean mNoThrowOnFailure = false;
     private AppCrawlTesterOptions mConfigOptions;
     private AutoFDOProfileCollector mAutoFDOProfileCollector;
+    private final PlayStoreInstaller mPlayStoreInstaller;
 
     /**
      * Creates an {@link AppCrawlTester} instance.
@@ -84,7 +86,8 @@ public final class AppCrawlTester {
                 testUtils,
                 () -> new RunUtil(),
                 FileSystems.getDefault(),
-                ApkInstaller.getInstance(testUtils.getDeviceUtils().getITestDevice()));
+                ApkInstaller.getInstance(testUtils.getDeviceUtils().getITestDevice()),
+                PlayStoreInstaller.getInstance(testUtils.getDeviceUtils().getITestDevice()));
     }
 
     @VisibleForTesting
@@ -94,10 +97,27 @@ public final class AppCrawlTester {
             FileSystem fileSystem,
             ApkInstaller apkInstaller)
             throws CrawlerException {
+        this(
+                testUtils,
+                runUtilProvider,
+                fileSystem,
+                apkInstaller,
+                PlayStoreInstaller.getInstance(testUtils.getDeviceUtils().getITestDevice()));
+    }
+
+    @VisibleForTesting
+    AppCrawlTester(
+            TestUtils testUtils,
+            RunUtilProvider runUtilProvider,
+            FileSystem fileSystem,
+            ApkInstaller apkInstaller,
+            PlayStoreInstaller playStoreInstaller)
+            throws CrawlerException {
         mRunUtilProvider = runUtilProvider;
         mTestUtils = testUtils;
         mFileSystem = fileSystem;
         mApkInstaller = apkInstaller;
+        mPlayStoreInstaller = playStoreInstaller;
         loadConfigOptions();
     }
 
@@ -171,7 +191,8 @@ public final class AppCrawlTester {
                 mConfigOptions.getSubjectPackageName(), "Package name cannot be null");
         // For Espresso mode, checks that a path with the location of the apk to repackage was
         // provided
-        if (mConfigOptions.isEspressoMode()) {
+        if (mConfigOptions.isEspressoMode()
+                && !mConfigOptions.shouldInstallViaPlay(mConfigOptions.getSubjectPackageName())) {
             Preconditions.checkNotNull(
                     mConfigOptions.getSubjectApkPath(),
                     "Subject apk path is required when not running in UIAutomator mode");
@@ -183,13 +204,25 @@ public final class AppCrawlTester {
                             .map(file -> mFileSystem.getPath(file.getPath()))
                             .collect(Collectors.toList()),
                     mConfigOptions.getExtraApkInstallArgs());
-            File subjectApkPath = mConfigOptions.getSubjectApkPath();
-            if (subjectApkPath != null) {
-                mApkInstaller.install(
-                        mFileSystem.getPath(subjectApkPath.getPath()),
-                        mConfigOptions.getSubjectApkInstallArgs());
+
+            String subjectPackage = mConfigOptions.getSubjectPackageName();
+            if (mConfigOptions.shouldInstallViaPlay(subjectPackage)) {
+                CLog.i(
+                        "Package %s is configured for Play Store installation. Installing from Play"
+                                + " Store.",
+                        subjectPackage);
+                mPlayStoreInstaller.install(
+                        subjectPackage, mConfigOptions.getPlayStoreInstallTimeoutSec());
+                mApkInstaller.addInstalledPackage(subjectPackage);
+            } else {
+                File subjectApkPath = mConfigOptions.getSubjectApkPath();
+                if (subjectApkPath != null) {
+                    mApkInstaller.install(
+                            mFileSystem.getPath(subjectApkPath.getPath()),
+                            mConfigOptions.getSubjectApkInstallArgs());
+                }
             }
-        } catch (ApkInstallerException | IOException e) {
+        } catch (ApkInstallerException | PlayStoreInstallerException | IOException e) {
             if (!mNoThrowOnFailure) {
                 throw new CrawlerException(e);
             }
@@ -951,6 +984,27 @@ public final class AppCrawlTester {
             boolean grantExternalStoragePermission) {
         checkOptionSettable();
         mConfigOptions.setGrantExternalStoragePermission(grantExternalStoragePermission);
+        return this;
+    }
+
+    /** Sets whether to install the subject package via Google Play Store. */
+    public AppCrawlTester setInstallViaPlay(boolean installViaPlay) {
+        checkOptionSettable();
+        mConfigOptions.setInstallViaPlay(installViaPlay);
+        return this;
+    }
+
+    /** Sets the list of package names that should be installed via Google Play Store. */
+    public AppCrawlTester setPlayStoreInstallPackages(List<String> packages) {
+        checkOptionSettable();
+        mConfigOptions.setPlayStoreInstallPackages(packages);
+        return this;
+    }
+
+    /** Sets the timeout for Play Store installation in seconds. */
+    public AppCrawlTester setPlayStoreInstallTimeoutSec(int timeoutSec) {
+        checkOptionSettable();
+        mConfigOptions.setPlayStoreInstallTimeoutSec(timeoutSec);
         return this;
     }
 

@@ -25,6 +25,8 @@ import com.android.csuite.core.DeviceUtils;
 import com.android.csuite.core.DeviceUtils.DeviceTimestamp;
 import com.android.csuite.core.DeviceUtils.DeviceUtilsException;
 import com.android.csuite.core.DropboxEntryCrashDetector.DropboxEntry;
+import com.android.csuite.core.PlayStoreInstaller;
+import com.android.csuite.core.PlayStoreInstaller.PlayStoreInstallerException;
 import com.android.csuite.core.TestUtils;
 import com.android.tradefed.config.Option;
 import com.android.tradefed.device.DeviceNotAvailableException;
@@ -145,6 +147,21 @@ public abstract class BaseAppCompatTest extends BaseHostJUnit4Test {
     @Option(name = "check-if-app-launched", description = "Whether to check if the app launched.")
     protected boolean mCheckIfAppLaunched = false;
 
+    @Option(
+            name = "install-via-play",
+            description = "Whether to install the package via Google Play Store.")
+    protected boolean mInstallViaPlay = false;
+
+    @Option(
+            name = "play-store-install-package",
+            description = "The package names that should be installed via Google Play Store.")
+    protected final List<String> mPlayStoreInstallPackages = new ArrayList<>();
+
+    @Option(
+            name = "play-store-install-timeout-sec",
+            description = "The timeout for Play Store installation in seconds.")
+    protected int mPlayStoreInstallTimeoutSec = PlayStoreInstaller.DEFAULT_INSTALL_TIMEOUT_SEC;
+
     protected DeviceUtils mDeviceUtils;
     protected TestUtils mTestUtils;
 
@@ -157,8 +174,27 @@ public abstract class BaseAppCompatTest extends BaseHostJUnit4Test {
         mTestUtils = TestUtils.getInstance(getTestInformation(), mLogData);
 
         mApkInstaller = ApkInstaller.getInstance(getDevice());
-        mApkInstaller.install(
-                mApkPaths.stream().map(File::toPath).collect(Collectors.toList()), mInstallArgs);
+
+        boolean installViaPlay =
+                mInstallViaPlay || mPlayStoreInstallPackages.contains(mPackageName);
+        if (installViaPlay) {
+            CLog.i(
+                    "Package %s is configured for Play Store installation. Installing from Play"
+                            + " Store.",
+                    mPackageName);
+            PlayStoreInstaller playStoreInstaller = PlayStoreInstaller.getInstance(getDevice());
+            try {
+                playStoreInstaller.install(mPackageName, mPlayStoreInstallTimeoutSec);
+            } catch (PlayStoreInstallerException e) {
+                throw new ApkInstallerException(
+                        "Failed to install package from Play Store: " + e.getMessage(), e);
+            }
+            mApkInstaller.addInstalledPackage(mPackageName);
+        } else {
+            mApkInstaller.install(
+                    mApkPaths.stream().map(File::toPath).collect(Collectors.toList()),
+                    mInstallArgs);
+        }
 
         if (mCollectGmsVersion) {
             mTestUtils.collectGmsVersion(mPackageName);

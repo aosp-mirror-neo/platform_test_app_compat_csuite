@@ -137,6 +137,21 @@ public class AppCrawlTesterOptions implements ITargetPreparer, Serializable {
             description = "After an apks are installed, grant MANAGE_EXTERNAL_STORAGE permissions.")
     private boolean mGrantExternalStoragePermission = false;
 
+    @Option(
+            name = "install-via-play",
+            description = "Whether to install the package via Google Play Store.")
+    private boolean mInstallViaPlay = false;
+
+    @Option(
+            name = "play-store-install-package",
+            description = "The package names that should be installed via Google Play Store.")
+    private List<String> mPlayStoreInstallPackages = new ArrayList<>();
+
+    @Option(
+            name = "play-store-install-timeout-sec",
+            description = "The timeout for Play Store installation in seconds.")
+    private int mPlayStoreInstallTimeoutSec = PlayStoreInstaller.DEFAULT_INSTALL_TIMEOUT_SEC;
+
     /** Returns the config value for the package name to crawl. */
     String getSubjectPackageName() {
         return mSubjectPackageName;
@@ -319,6 +334,50 @@ public class AppCrawlTesterOptions implements ITargetPreparer, Serializable {
             boolean grantExternalStoragePermission) {
         this.mGrantExternalStoragePermission = grantExternalStoragePermission;
         return this;
+    }
+
+    /** Returns whether to install the subject package via Google Play Store. */
+    boolean isInstallViaPlay() {
+        return mInstallViaPlay;
+    }
+
+    /** Sets whether to install the subject package via Google Play Store. */
+    AppCrawlTesterOptions setInstallViaPlay(boolean installViaPlay) {
+        this.mInstallViaPlay = installViaPlay;
+        return this;
+    }
+
+    /** Returns the list of package names that should be installed via Google Play Store. */
+    List<String> getPlayStoreInstallPackages() {
+        return mPlayStoreInstallPackages;
+    }
+
+    /** Sets the list of package names that should be installed via Google Play Store. */
+    AppCrawlTesterOptions setPlayStoreInstallPackages(List<String> playStoreInstallPackages) {
+        this.mPlayStoreInstallPackages = playStoreInstallPackages;
+        return this;
+    }
+
+    /** Returns the timeout for Play Store installation in seconds. */
+    int getPlayStoreInstallTimeoutSec() {
+        return mPlayStoreInstallTimeoutSec;
+    }
+
+    /** Sets the timeout for Play Store installation in seconds. */
+    AppCrawlTesterOptions setPlayStoreInstallTimeoutSec(int timeoutSec) {
+        this.mPlayStoreInstallTimeoutSec = timeoutSec;
+        return this;
+    }
+
+    /** Returns whether the given package should be installed via Google Play Store. */
+    boolean shouldInstallViaPlay(String packageName) {
+        if (mInstallViaPlay) {
+            return true;
+        }
+        if (packageName != null && mPlayStoreInstallPackages.contains(packageName)) {
+            return true;
+        }
+        return false;
     }
 
     /** {@inheritDoc} */
