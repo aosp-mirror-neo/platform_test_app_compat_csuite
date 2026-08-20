@@ -169,6 +169,21 @@ public class AppCrawlTest extends BaseHostJUnit4Test {
             description = "After an apks are installed, grant MANAGE_EXTERNAL_STORAGE permissions.")
     private boolean mGrantExternalStoragePermission = false;
 
+    @Option(
+            name = "install-via-play",
+            description = "Whether to install the package via Google Play Store.")
+    private boolean mInstallViaPlay = false;
+
+    @Option(
+            name = "play-store-install-package",
+            description = "The package names that should be installed via Google Play Store.")
+    private final List<String> mPlayStoreInstallPackages = new ArrayList<>();
+
+    @Option(
+            name = "play-store-install-timeout-sec",
+            description = "The timeout for Play Store installation in seconds.")
+    private int mPlayStoreInstallTimeoutSec = 300;
+
     /** Convert deprecated options to new options if set. */
     private void processDeprecatedOptions() {
         if (mRecordScreen) {
@@ -215,6 +230,15 @@ public class AppCrawlTest extends BaseHostJUnit4Test {
         }
         if (mPackageName != null) {
             mCrawler.setSubjectPackageName(mPackageName);
+        }
+        if (mInstallViaPlay) {
+            mCrawler.setInstallViaPlay(mInstallViaPlay);
+        }
+        if (!mPlayStoreInstallPackages.isEmpty()) {
+            mCrawler.setPlayStoreInstallPackages(mPlayStoreInstallPackages);
+        }
+        if (mPlayStoreInstallTimeoutSec > 0) {
+            mCrawler.setPlayStoreInstallTimeoutSec(mPlayStoreInstallTimeoutSec);
         }
     }
 }
