@@ -442,19 +442,6 @@ public final class PlayStoreInstallerTest {
         assertThat(exception.getMessage()).contains("App requires payment to install ($48.99)");
     }
 
-    @Test
-    public void wakeAndUnlockDevice_sendsWakeupAndDismissKeyguard() throws Exception {
-        Mockito.when(mDevice.executeShellV2Command(Mockito.anyString()))
-                .thenReturn(createSuccessfulCommandResult(""));
-
-        mInstaller.wakeAndUnlockDevice();
-
-        Mockito.verify(mDevice).executeShellV2Command("input keyevent KEYCODE_WAKEUP");
-        Mockito.verify(mDevice).executeShellV2Command("wm dismiss-keyguard");
-        Mockito.verify(mDevice, Mockito.never())
-                .executeShellV2Command(Mockito.contains("KEYCODE_MENU"));
-    }
-
     private static CommandResult createSuccessfulCommandResult(String stdout) {
         CommandResult commandResult = new CommandResult(CommandStatus.SUCCESS);
         commandResult.setExitCode(0);

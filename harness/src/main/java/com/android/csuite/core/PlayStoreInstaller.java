@@ -348,7 +348,6 @@ public class PlayStoreInstaller {
 
     private boolean performPlayStoreInstall(String packageName, int timeoutSec)
             throws PlayStoreInstallerException, DeviceNotAvailableException {
-        wakeAndUnlockDevice();
         openPlayStorePage(packageName);
 
         long startTimeMs = System.currentTimeMillis();
@@ -491,12 +490,6 @@ public class PlayStoreInstaller {
     public void closePlayStore() throws DeviceNotAvailableException {
         CLog.d("Force-stopping Play Store package %s", PLAY_STORE_PACKAGE);
         mDevice.executeShellV2Command("am force-stop " + PLAY_STORE_PACKAGE);
-    }
-
-    /** Wakes the device and unlocks the screen. */
-    public void wakeAndUnlockDevice() throws DeviceNotAvailableException {
-        mDevice.executeShellV2Command("input keyevent KEYCODE_WAKEUP");
-        mDevice.executeShellV2Command("wm dismiss-keyguard");
     }
 
     /** Taps on the screen at the given coordinates. */
